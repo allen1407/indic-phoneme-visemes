@@ -1,0 +1,1009 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bhashini Lip-Sync Demo</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Syne:wght@400;700;800&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0a0a0f;
+    --surface: #111118;
+    --border: #1e1e2e;
+    --accent: #f97316;
+    --accent2: #7c3aed;
+    --text: #e8e8f0;
+    --muted: #666680;
+    --green: #22c55e;
+    --mono: 'IBM Plex Mono', monospace;
+    --sans: 'Syne', sans-serif;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    display: grid;
+    grid-template-columns: 1fr 360px;
+    grid-template-rows: 56px 1fr;
+    gap: 0;
+    overflow: hidden;
+    height: 100vh;
+  }
+
+  header {
+    grid-column: 1 / -1;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    padding: 0 24px;
+    gap: 16px;
+  }
+
+  .logo {
+    font-size: 18px;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+  }
+  .logo span { color: var(--accent); }
+
+  .pill {
+    background: var(--border);
+    border: 1px solid #2a2a3e;
+    border-radius: 20px;
+    padding: 3px 10px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .pill.live { border-color: var(--green); color: var(--green); }
+  .pill.live::before { content: '● '; }
+
+  .header-right {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  /* LEFT — 3D viewport */
+  #viewport {
+    position: relative;
+    background: radial-gradient(ellipse at 50% 80%, #1a0a2e 0%, #0a0a0f 70%);
+    overflow: hidden;
+  }
+
+  #canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  /* Viseme readout overlay */
+  #viseme-hud {
+    position: absolute;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 6px;
+    pointer-events: none;
+  }
+
+  .v-chip {
+    background: rgba(10,10,15,0.85);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 4px 10px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    transition: all 0.1s;
+    min-width: 52px;
+    text-align: center;
+  }
+  .v-chip.active {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: rgba(249,115,22,0.12);
+    box-shadow: 0 0 12px rgba(249,115,22,0.2);
+  }
+
+  /* Animation label */
+  #anim-label {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    background: rgba(10,10,15,0.7);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 4px 10px;
+  }
+
+  /* RIGHT — control panel */
+  #panel {
+    background: var(--surface);
+    border-left: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+
+  .section {
+    padding: 20px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .section-title {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    color: var(--muted);
+    text-transform: uppercase;
+    margin-bottom: 14px;
+  }
+
+  /* Bhashini input */
+  textarea {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 15px;
+    line-height: 1.5;
+    padding: 12px;
+    resize: none;
+    height: 90px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  textarea:focus { border-color: var(--accent); }
+
+  .lang-row {
+    display: flex;
+    gap: 6px;
+    margin: 10px 0;
+  }
+
+  .lang-btn {
+    flex: 1;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 6px 0;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .lang-btn:hover { border-color: var(--accent); color: var(--text); }
+  .lang-btn.active { background: rgba(249,115,22,0.12); border-color: var(--accent); color: var(--accent); }
+
+  /* API key input */
+  .input-row {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  input[type="text"], input[type="password"] {
+    flex: 1;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 8px 10px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  input:focus { border-color: var(--accent2); }
+
+  .btn {
+    background: var(--accent);
+    border: none;
+    border-radius: 8px;
+    color: #fff;
+    font-family: var(--sans);
+    font-size: 14px;
+    font-weight: 700;
+    padding: 10px 0;
+    width: 100%;
+    cursor: pointer;
+    transition: opacity 0.15s, transform 0.1s;
+    letter-spacing: 0.02em;
+  }
+  .btn:hover { opacity: 0.9; }
+  .btn:active { transform: scale(0.98); }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+  .btn-secondary {
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 8px 0;
+    width: 100%;
+    cursor: pointer;
+    transition: all 0.15s;
+    margin-top: 8px;
+  }
+  .btn-secondary:hover { border-color: var(--accent2); color: var(--text); }
+
+  /* Viseme scrubber */
+  .v-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+  }
+
+  .v-slider-item {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .v-label {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--muted);
+    display: flex;
+    justify-content: space-between;
+  }
+  .v-label span { color: var(--text); }
+
+  input[type="range"] {
+    -webkit-appearance: none;
+    width: 100%;
+    height: 3px;
+    background: var(--border);
+    border-radius: 2px;
+    outline: none;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--accent);
+    cursor: pointer;
+  }
+
+  /* Phoneme timeline */
+  #timeline {
+    height: 48px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    position: relative;
+    overflow: hidden;
+    margin-bottom: 10px;
+  }
+
+  .tl-bar {
+    position: absolute;
+    top: 4px;
+    bottom: 4px;
+    border-radius: 3px;
+    opacity: 0.85;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--mono);
+    font-size: 9px;
+    color: #fff;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  #tl-cursor {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: var(--accent);
+    pointer-events: none;
+  }
+
+  /* Status log */
+  #log {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.6;
+    max-height: 80px;
+    overflow-y: auto;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 10px;
+  }
+  #log .ok { color: var(--green); }
+  #log .err { color: #ef4444; }
+  #log .info { color: var(--accent2); }
+
+  /* Animation picker */
+  .anim-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+
+  .anim-btn {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 10px;
+    padding: 7px 6px;
+    cursor: pointer;
+    transition: all 0.15s;
+    text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .anim-btn:hover { border-color: var(--accent2); color: var(--text); }
+  .anim-btn.active { background: rgba(124,58,237,0.15); border-color: var(--accent2); color: var(--accent2); }
+
+  .progress-bar {
+    height: 3px;
+    background: var(--border);
+    border-radius: 2px;
+    margin-top: 10px;
+    overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent2), var(--accent));
+    width: 0%;
+    transition: width 0.2s;
+    border-radius: 2px;
+  }
+
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">Bha<span>shini</span>Sync</div>
+  <div class="pill">avatar_hq.glb</div>
+  <div class="pill">Preston Blair · 9 visemes</div>
+  <div class="pill live" id="status-pill">loading</div>
+  <div class="header-right">
+    <span id="fps-counter">-- fps</span>
+  </div>
+</header>
+
+<!-- 3D Viewport -->
+<div id="viewport">
+  <canvas id="canvas"></canvas>
+  <div id="anim-label">idle</div>
+  <div id="viseme-hud">
+    <div class="v-chip" id="chip-sil">sil</div>
+    <div class="v-chip" id="chip-v">—</div>
+    <div class="v-chip" id="chip-w">0.0</div>
+  </div>
+</div>
+
+<!-- Control Panel -->
+<div id="panel">
+
+  <!-- Bhashini TTS + Lip-sync -->
+  <div class="section">
+    <div class="section-title">Bhashini pipeline</div>
+    <div class="input-row">
+      <input type="password" id="api-key" placeholder="Authorization key" />
+    </div>
+    <div class="lang-row">
+      <button class="lang-btn active" data-lang="hi" data-name="Hindi">हिं</button>
+      <button class="lang-btn" data-lang="ta" data-name="Tamil">த</button>
+      <button class="lang-btn" data-lang="te" data-name="Telugu">తె</button>
+      <button class="lang-btn" data-lang="bn" data-name="Bengali">বাং</button>
+      <button class="lang-btn" data-lang="mr" data-name="Marathi">म</button>
+    </div>
+    <textarea id="text-input" placeholder="नमस्ते, मैं आपसे बात करना चाहता हूँ।"></textarea>
+    <button class="btn" id="btn-speak" style="margin-top:10px">Speak via Bhashini TTS</button>
+    <button class="btn-secondary" id="btn-demo">Demo (offline — no key needed)</button>
+    <div class="progress-bar"><div class="progress-fill" id="progress"></div></div>
+  </div>
+
+  <!-- Phoneme timeline -->
+  <div class="section">
+    <div class="section-title">Viseme timeline</div>
+    <div id="timeline"><div id="tl-cursor" style="left:0%"></div></div>
+    <div id="log"><span class="info">Ready. Load GLB avatar...</span></div>
+  </div>
+
+  <!-- Manual scrubber -->
+  <div class="section">
+    <div class="section-title">Manual scrubber</div>
+    <div class="v-grid" id="v-sliders"></div>
+  </div>
+
+  <!-- Animations -->
+  <div class="section">
+    <div class="section-title">Animations</div>
+    <div class="anim-grid" id="anim-grid"></div>
+  </div>
+
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// ─── PHONEME MAPPERS ─────────────────────────────────────────────
+import { textToKeyframes as hiKeyframes } from './phonemeMappers/hi.js';
+import { textToKeyframes as mrKeyframes } from './phonemeMappers/mr.js';
+import { textToKeyframes as taKeyframes } from './phonemeMappers/ta.js';
+
+const LANG_MAPPERS = {
+  hi: hiKeyframes,
+  mr: mrKeyframes,
+  ta: taKeyframes,
+  bn: hiKeyframes,  // fallback until bn.js is built
+  te: taKeyframes,  // fallback until te.js is built
+};
+
+function getKeyframes(text, lang, audioDuration = null) {
+  const mapper = LANG_MAPPERS[lang] || hiKeyframes;
+  return mapper(text, audioDuration);
+}
+
+// ─── VISEME CONFIG ───────────────────────────────────────────────
+const VISEME_NAMES = ['viseme_A','viseme_B','viseme_C','viseme_D',
+                      'viseme_E','viseme_F','viseme_G','viseme_H','viseme_X'];
+
+const VISEME_COLORS = {
+  viseme_sil: '#444466', viseme_A: '#f97316', viseme_B: '#7c3aed',
+  viseme_C: '#06b6d4',   viseme_D: '#22c55e', viseme_E: '#eab308',
+  viseme_F: '#ec4899',   viseme_G: '#f43f5e', viseme_H: '#8b5cf6',
+  viseme_X: '#64748b'
+};
+
+// ─── THREE.JS SETUP ──────────────────────────────────────────────
+const canvas = document.getElementById('canvas');
+const viewport = document.getElementById('viewport');
+
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.2;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x0a0a0f, 0.04);
+
+const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 100);
+camera.position.set(0, 1.65, 2.2);
+camera.lookAt(0, 1.55, 0);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 1.55, 0);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.minDistance = 0.8;
+controls.maxDistance = 5;
+controls.maxPolarAngle = Math.PI * 0.75;
+controls.update();
+
+// Lights
+const ambient = new THREE.AmbientLight(0x6060a0, 1.2);
+scene.add(ambient);
+
+const key = new THREE.DirectionalLight(0xfff4e0, 2.5);
+key.position.set(1, 3, 2);
+key.castShadow = true;
+scene.add(key);
+
+const fill = new THREE.DirectionalLight(0x8080ff, 0.8);
+fill.position.set(-2, 1, -1);
+scene.add(fill);
+
+const rim = new THREE.DirectionalLight(0xff6030, 1.0);
+rim.position.set(0, 2, -3);
+scene.add(rim);
+
+// Ground
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(6, 6),
+  new THREE.MeshStandardMaterial({ color: 0x111118, roughness: 0.9 })
+);
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+// ─── RESIZE ─────────────────────────────────────────────────────
+function resize() {
+  const w = viewport.clientWidth;
+  const h = viewport.clientHeight;
+  renderer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(viewport);
+resize();
+
+// ─── STATE ───────────────────────────────────────────────────────
+let mixer = null;
+let avatar = null;
+let morphMesh = null;
+let morphTargetDict = {};
+let currentViseme = 'viseme_X';
+let targetWeights = {};
+let animActions = {};
+let currentAnim = null;
+let isPlaying = false;
+let keyframes = [];
+let playStart = 0;
+let playDuration = 0;
+let currentAudio = null;
+let selectedLang = 'hi';
+
+// ─── LOAD GLB ────────────────────────────────────────────────────
+function log(msg, cls='') {
+  const el = document.getElementById('log');
+  el.innerHTML += `<div class="${cls}">${msg}</div>`;
+  el.scrollTop = el.scrollHeight;
+}
+
+const dracoLoader = new DRACOLoader();
+dracoLoader.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.6/');
+const loader = new GLTFLoader();
+loader.setDRACOLoader(dracoLoader);
+log('<span class="info">Loading avatar_hq.glb…</span>');
+
+loader.load('avatar_hq.glb', (gltf) => {
+  avatar = gltf.scene;
+  avatar.traverse(child => {
+    if (child.isMesh) {
+      child.castShadow = true;
+      child.receiveShadow = true;
+      if (child.morphTargetDictionary) {
+        morphMesh = child;
+        morphTargetDict = child.morphTargetDictionary;
+        VISEME_NAMES.forEach(v => {
+          targetWeights[v] = 0;
+        });
+        log(`<span class="ok">✓ Morph targets: ${Object.keys(morphTargetDict).join(', ')}</span>`);
+        buildSliders();
+      }
+    }
+  });
+
+  scene.add(avatar);
+
+  // Setup animations
+  mixer = new THREE.AnimationMixer(avatar);
+  gltf.animations.forEach(clip => {
+    animActions[clip.name] = mixer.clipAction(clip);
+  });
+  buildAnimButtons(Object.keys(animActions));
+
+  playAnim('idle');
+  document.getElementById('status-pill').textContent = 'ready';
+  document.getElementById('status-pill').classList.add('live');
+  log('<span class="ok">✓ Avatar loaded — 6 animations, 9 visemes</span>');
+
+}, undefined, (err) => {
+  log(`<span class="err">✗ Failed to load GLB: ${err.message}</span>`);
+});
+
+// ─── ANIMATION CONTROL ───────────────────────────────────────────
+function playAnim(name, loop = true) {
+  if (currentAnim && animActions[currentAnim]) {
+    animActions[currentAnim].fadeOut(0.4);
+  }
+  if (animActions[name]) {
+    const action = animActions[name];
+    action.reset().fadeIn(0.4);
+    action.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, Infinity);
+    if (!loop) action.clampWhenFinished = true;
+    action.play();
+    currentAnim = name;
+    document.getElementById('anim-label').textContent = name;
+    document.querySelectorAll('.anim-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.name === name);
+    });
+  }
+}
+
+function buildAnimButtons(names) {
+  const grid = document.getElementById('anim-grid');
+  grid.innerHTML = '';
+  names.forEach(name => {
+    const btn = document.createElement('button');
+    btn.className = 'anim-btn';
+    btn.dataset.name = name;
+    btn.textContent = name;
+    btn.onclick = () => playAnim(name);
+    grid.appendChild(btn);
+  });
+}
+
+// ─── VISEME SCRUBBER ─────────────────────────────────────────────
+function buildSliders() {
+  const container = document.getElementById('v-sliders');
+  container.innerHTML = '';
+  VISEME_NAMES.forEach(v => {
+    const short = v.replace('viseme_', '');
+    const item = document.createElement('div');
+    item.className = 'v-slider-item';
+    item.innerHTML = `
+      <div class="v-label">${short} <span id="val-${v}">0.0</span></div>
+      <input type="range" min="0" max="100" value="0" id="slider-${v}">
+    `;
+    container.appendChild(item);
+    document.getElementById(`slider-${v}`).addEventListener('input', (e) => {
+      if (isPlaying) return;
+      const w = e.target.value / 100;
+      setVisemeDirectly(v, w);
+      document.getElementById(`val-${v}`).textContent = w.toFixed(1);
+    });
+  });
+}
+
+function setVisemeDirectly(v, w) {
+  if (!morphMesh) return;
+  const idx = morphTargetDict[v];
+  if (idx !== undefined) morphMesh.morphTargetInfluences[idx] = w;
+}
+
+// ─── VISEME PLAYBACK ─────────────────────────────────────────────
+function buildTimeline(kfs, duration) {
+  const tl = document.getElementById('timeline');
+  tl.innerHTML = '<div id="tl-cursor" style="left:0%"></div>';
+  if (!kfs.length) return;
+  kfs.forEach((kf, i) => {
+    const next = kfs[i + 1];
+    const endT = next ? next.t : duration;
+    const leftPct = (kf.t / duration) * 100;
+    const widthPct = ((endT - kf.t) / duration) * 100;
+    const bar = document.createElement('div');
+    bar.className = 'tl-bar';
+    bar.style.left = leftPct + '%';
+    bar.style.width = Math.max(widthPct, 0.5) + '%';
+    bar.style.background = VISEME_COLORS[kf.v] || '#444';
+    bar.textContent = kf.v.replace('viseme_', '');
+    tl.appendChild(bar);
+  });
+}
+
+let _animStart = 0;
+
+function startPlayback(kfs, duration) {
+  isPlaying = true;
+  keyframes = kfs;
+  playDuration = duration;
+  _animStart = performance.now() / 1000;
+  playAnim(currentAnim === 'idle' || !currentAnim ? 'talking' : currentAnim);
+  buildTimeline(kfs, duration);
+}
+
+function stopPlayback() {
+  isPlaying = false;
+  VISEME_NAMES.forEach(v => setVisemeDirectly(v, 0));
+  playAnim('idle');
+}
+
+function updateVisemePlayback() {
+  if (!isPlaying || !keyframes.length || !morphMesh) return;
+  const elapsed = performance.now() / 1000 - _animStart;
+  const pct = Math.min(elapsed / playDuration, 1);
+
+  const cursor = document.getElementById('tl-cursor');
+  if (cursor) cursor.style.left = (pct * 100) + '%';
+  document.getElementById('progress').style.width = (pct * 100) + '%';
+
+  if (elapsed >= playDuration + 0.3) {
+    stopPlayback();
+    document.getElementById('progress').style.width = '0%';
+    return;
+  }
+
+  // Find current keyframe
+  let current = keyframes[0];
+  for (let i = 0; i < keyframes.length; i++) {
+    if (keyframes[i].t <= elapsed) current = keyframes[i];
+    else break;
+  }
+
+  // Smooth blend toward target viseme
+  VISEME_NAMES.forEach(v => {
+    const target = (v === current.v) ? current.w : 0;
+    const idx = morphTargetDict[v];
+    if (idx !== undefined) {
+      const cur = morphMesh.morphTargetInfluences[idx];
+      morphMesh.morphTargetInfluences[idx] = cur + (target - cur) * 0.3;
+    }
+  });
+
+  updateHUD(current.v, current.w);
+  currentViseme = current.v;
+}
+
+function updateHUD(viseme, weight) {
+  const chips = document.querySelectorAll('.v-chip');
+  chips[0].textContent = viseme.replace('viseme_', '');
+  chips[1].textContent = viseme;
+  chips[2].textContent = weight.toFixed(2);
+  chips.forEach(c => c.classList.toggle('active', isPlaying));
+}
+
+// ─── CORRECT SERVICE IDs FROM BHASHINI GITBOOK ───────────────────
+// Source: https://dibd-bhashini.gitbook.io/bhashini-apis/available-models-for-usage
+const BHASHINI_ENDPOINT = 'https://dhruva-api.bhashini.gov.in/services/inference/pipeline';
+
+// TTS: Bhashini/IITM/TTS covers all 22 languages (single service ID)
+const TTS_SERVICE_ID = 'Bhashini/IITM/TTS';
+
+// ASR: bhashini/ai4bharat/conformer-multilingual-asr covers all 22 languages
+const ASR_SERVICE_ID = 'bhashini/ai4bharat/conformer-multilingual-asr';
+
+// ─── STEP 1: TTS — text → base64 audio ───────────────────────────
+async function runBhashiniTTS(text, lang, apiKey) {
+  const payload = {
+    pipelineTasks: [{
+      taskType: 'tts',
+      config: {
+        serviceId: TTS_SERVICE_ID,
+        language: { sourceLanguage: lang },
+        gender: 'male',
+        speed: 1.0,
+        samplingRate: 8000
+      }
+    }],
+    inputData: {
+      input: [{ source: text }],
+      audio: [{ audioContent: null }]
+    }
+  };
+
+  const res = await fetch(BHASHINI_ENDPOINT, {
+    method: 'POST',
+    headers: {
+      'Authorization': apiKey,
+      'Content-Type': 'application/json',
+      'Accept': '*/*'
+    },
+    body: JSON.stringify(payload)
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`TTS failed (${res.status}): ${errText.slice(0, 120)}`);
+  }
+  const data = await res.json();
+
+  // Response: pipelineResponse[0].audio[0].audioContent (base64 wav)
+  const audioB64 = data?.pipelineResponse?.[0]?.audio?.[0]?.audioContent;
+  if (!audioB64) throw new Error('TTS: no audioContent in response. Check API key and language.');
+
+  const audioBytes = Uint8Array.from(atob(audioB64), c => c.charCodeAt(0));
+  const blob = new Blob([audioBytes], { type: 'audio/wav' });
+  return { audioUrl: URL.createObjectURL(blob), audioB64 };
+}
+
+// ─── STEP 2: ASR — base64 audio → word timestamps ────────────────
+async function runBhashiniASR(audioB64, lang, apiKey) {
+  const payload = {
+    pipelineTasks: [{
+      taskType: 'asr',
+      config: {
+        serviceId: ASR_SERVICE_ID,
+        language: { sourceLanguage: lang },
+        audioFormat: 'wav',
+        samplingRate: 8000,
+        postProcessors: ['itn', 'punctuation']
+      }
+    }],
+    inputData: {
+      input: [{ source: '' }],
+      audio: [{ audioContent: audioB64 }]
+    }
+  };
+
+  const res = await fetch(BHASHINI_ENDPOINT, {
+    method: 'POST',
+    headers: {
+      'Authorization': apiKey,
+      'Content-Type': 'application/json',
+      'Accept': '*/*'
+    },
+    body: JSON.stringify(payload)
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`ASR failed (${res.status}): ${errText.slice(0, 120)}`);
+  }
+  const data = await res.json();
+
+  // Response: pipelineResponse[0].output[0].source (transcript)
+  // Some models also return word-level timestamps in .timestamps
+  const output = data?.pipelineResponse?.[0]?.output?.[0];
+  const transcript = output?.source || '';
+  const timestamps = output?.timestamps || null; // word timestamps if available
+
+  return { transcript, timestamps };
+}
+
+// ─── STEP 3: timestamps/transcript → viseme keyframes ────────────
+function timestampsToKeyframes(timestamps, transcript, lang, audioDuration) {
+  // If ASR returned word-level timestamps, use them for accurate timing
+  if (timestamps && timestamps.length > 0) {
+    log('<span class="ok">✓ Using real ASR word timestamps for lip-sync</span>');
+    const kfs = [{ t: 0, v: 'viseme_X', w: 1.0 }];
+
+    timestamps.forEach(word => {
+      const start = word.startTime || word.start || 0;
+      const end   = word.endTime   || word.end   || start + 0.2;
+      const text  = word.word      || word.text  || '';
+
+      if (kfs[kfs.length - 1].t < start - 0.02)
+        kfs.push({ t: start - 0.02, v: 'viseme_X', w: 0.9 });
+
+      // Use the proper per-language mapper on each word
+      const { kfs: wordKfs } = getKeyframes(text, lang, end - start);
+      wordKfs.forEach(kf => kfs.push({ ...kf, t: +(kf.t + start).toFixed(4) }));
+    });
+
+    kfs.push({ t: audioDuration, v: 'viseme_X', w: 1.0 });
+    return { kfs, duration: audioDuration };
+  }
+
+  // Fallback: use per-language mapper on full transcript scaled to audio duration
+  log('<span class="info">→ No word timestamps — using language mapper on transcript</span>');
+  return getKeyframes(transcript || '', lang, audioDuration);
+}
+
+// ─── UI HANDLERS ─────────────────────────────────────────────────
+document.querySelectorAll('.lang-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.lang-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    selectedLang = btn.dataset.lang;
+    const placeholders = {
+      hi: 'नमस्ते, मैं आपसे बात करना चाहता हूँ।',
+      ta: 'வணக்கம், நான் உங்களிடம் பேச விரும்புகிறேன்.',
+      te: 'నమస్కారం, నేను మీతో మాట్లాడాలనుకుంటున్నాను.',
+      bn: 'নমস্কার, আমি আপনার সাথে কথা বলতে চাই।',
+      mr: 'नमस्कार, मला तुमच्याशी बोलायचे आहे।',
+    };
+    document.getElementById('text-input').placeholder = placeholders[selectedLang] || '';
+  });
+});
+
+document.getElementById('btn-demo').addEventListener('click', () => {
+  if (currentAudio) { currentAudio.pause(); currentAudio = null; }
+  log('<span class="info">▶ Running offline demo (no API key needed)</span>');
+
+  const text = document.getElementById('text-input').value ||
+    (selectedLang === 'ta' ? 'வணக்கம் நான் உங்களிடம் பேச விரும்புகிறேன்' :
+     selectedLang === 'mr' ? 'नमस्कार मला तुमच्याशी बोलायचे आहे' :
+     'नमस्ते मैं आपसे बात करना चाहता हूँ');
+
+  const { kfs, duration } = getKeyframes(text, selectedLang);
+  startPlayback(kfs, duration);
+  log(`<span class="ok">✓ [${selectedLang}] ${kfs.length} keyframes · ${duration.toFixed(2)}s · mapper: ${selectedLang}.js</span>`);
+});
+
+document.getElementById('btn-speak').addEventListener('click', async () => {
+  const apiKey = document.getElementById('api-key').value.trim();
+  const text = document.getElementById('text-input').value.trim();
+
+  if (!apiKey) { log('<span class="err">✗ Enter your Bhashini Authorization key first</span>'); return; }
+  if (!text)   { log('<span class="err">✗ Enter some text to speak</span>'); return; }
+
+  const btn = document.getElementById('btn-speak');
+  btn.disabled = true;
+  document.getElementById('progress').style.width = '10%';
+
+  try {
+    // ── STEP 1: TTS (Bhashini/IITM/TTS) ──────────────────────────
+    log(`<span class="info">① TTS → [${selectedLang}] "${text.slice(0,40)}…"</span>`);
+    btn.textContent = '① TTS…';
+    const { audioUrl, audioB64 } = await runBhashiniTTS(text, selectedLang, apiKey);
+    log(`<span class="ok">✓ TTS audio received · service: ${TTS_SERVICE_ID}</span>`);
+    document.getElementById('progress').style.width = '50%';
+
+    // ── STEP 2: ASR on TTS audio (real phoneme timestamps) ────────
+    log(`<span class="info">② ASR → extracting phoneme timestamps…</span>`);
+    btn.textContent = '② ASR…';
+    const { transcript, timestamps } = await runBhashiniASR(audioB64, selectedLang, apiKey);
+    log(`<span class="ok">✓ ASR transcript: "${transcript.slice(0,60)}" · service: ${ASR_SERVICE_ID}</span>`);
+    document.getElementById('progress').style.width = '80%';
+
+    // ── STEP 3: timestamps → viseme keyframes ─────────────────────
+    // Get real audio duration from the decoded audio
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const audioBytes = Uint8Array.from(atob(audioB64), c => c.charCodeAt(0));
+    const decodedAudio = await audioCtx.decodeAudioData(audioBytes.buffer.slice(0));
+    const audioDuration = decodedAudio.duration;
+    audioCtx.close();
+
+    const { kfs, duration } = timestampsToKeyframes(timestamps, transcript, selectedLang, audioDuration);
+    log(`<span class="ok">✓ ${kfs.length} viseme keyframes · ${duration.toFixed(2)}s (real audio duration)</span>`);
+    document.getElementById('progress').style.width = '95%';
+
+    // ── STEP 4: play audio + animate ─────────────────────────────
+    if (currentAudio) currentAudio.pause();
+    currentAudio = new Audio(audioUrl);
+    currentAudio.onplay  = () => startPlayback(kfs, duration);
+    currentAudio.onended = () => stopPlayback();
+    await currentAudio.play();
+    log('<span class="ok">▶ Playing with real Bhashini lip-sync</span>');
+
+  } catch (err) {
+    log(`<span class="err">✗ ${err.message}</span>`);
+    document.getElementById('progress').style.width = '0%';
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Speak via Bhashini TTS';
+  }
+});
+
+// ─── RENDER LOOP ─────────────────────────────────────────────────
+const clock = new THREE.Clock();
+let frames = 0, fpsTimer = 0;
+
+function animate() {
+  requestAnimationFrame(animate);
+  const delta = clock.getDelta();
+  const now = performance.now() / 1000;
+
+  if (mixer) mixer.update(delta);
+  controls.update();
+
+  updateVisemePlayback();
+
+  // FPS
+  frames++;
+  fpsTimer += delta;
+  if (fpsTimer >= 0.5) {
+    document.getElementById('fps-counter').textContent = Math.round(frames / fpsTimer) + ' fps';
+    frames = 0; fpsTimer = 0;
+  }
+
+  renderer.render(scene, camera);
+}
+
+animate();
+</script>
+</body>
+</html>
